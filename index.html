@@ -1,0 +1,259 @@
+﻿<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <title>Rút Lì Xì May Mắn</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <!-- Firebase -->
+    <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-database-compat.js"></script>
+
+    <style>
+        body {
+            font-family: Poppins, sans-serif;
+            background: linear-gradient(135deg, #ff4e50, #f9d423);
+            min-height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            margin: 0;
+        }
+
+        .container {
+            background: #fff;
+            padding: 30px;
+            border-radius: 20px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.25);
+            text-align: center;
+            max-width: 480px;
+            width: 95%;
+        }
+
+        h1 {
+            color: #e63946;
+            margin-bottom: 5px;
+        }
+
+        .envelopes {
+            display: grid;
+            grid-template-columns: repeat(5, 1fr);
+            gap: 15px;
+            margin: 25px 0;
+        }
+
+        /* Bao lì xì đẹp hơn */
+        .envelope {
+            width: 70px;
+            height: 100px;
+            background: linear-gradient(180deg, #ff2d2d, #b10000);
+            border-radius: 10px 10px 14px 14px;
+            cursor: pointer;
+            position: relative;
+            transition: 0.3s;
+            box-shadow: 0 4px 10px rgba(0,0,0,0.25);
+            overflow: hidden;
+        }
+
+            /* Nắp bao */
+            .envelope::before {
+                content: "";
+                position: absolute;
+                top: 0;
+                left: 0;
+                right: 0;
+                height: 28px;
+                background: rgba(255,255,255,0.25);
+            }
+
+            /* Đồng tiền */
+            .envelope::after {
+                content: "💰";
+                position: absolute;
+                bottom: 8px;
+                left: 50%;
+                transform: translateX(-50%);
+                font-size: 20px;
+            }
+
+            .envelope:hover {
+                transform: translateY(-6px) scale(1.08);
+                box-shadow: 0 8px 18px rgba(0,0,0,0.35);
+            }
+
+            .envelope.opened {
+                opacity: 0.45;
+                transform: scale(0.95);
+                cursor: default;
+            }
+
+        .result {
+            font-size: 18px;
+            font-weight: bold;
+            min-height: 55px;
+            color: #1d3557;
+        }
+
+        button {
+            margin-top: 15px;
+            padding: 10px 22px;
+            border: none;
+            border-radius: 25px;
+            background: linear-gradient(135deg, #e63946, #c1121f);
+            color: white;
+            cursor: pointer;
+            font-size: 15px;
+            transition: 0.3s;
+        }
+
+            button:hover {
+                opacity: 0.9;
+                transform: scale(1.05);
+            }
+    </style>
+</head>
+<body>
+
+    <div class="container">
+        <h1>🎉 Rút Lì Xì 🎉</h1>
+        <p>Mỗi lượt được rút <b>2 lần</b> (Tổng 10 bao)</p>
+
+        <div class="envelopes" id="envelopes"></div>
+
+        <div class="result" id="result">Chưa rút</div>
+
+        <button onclick="resetGame()">🔄 Reset</button>
+    </div>
+
+    <script>
+
+        /**************** FIREBASE CONFIG ****************/
+        const firebaseConfig = {
+        apiKey: "YOUR_API_KEY",
+        authDomain: "YOUR_PROJECT.firebaseapp.com",
+        databaseURL: "https://YOUR_PROJECT.firebaseio.com",
+        projectId: "YOUR_PROJECT",
+        storageBucket: "YOUR_PROJECT.appspot.com",
+        messagingSenderId: "000000000",
+        appId: "YOUR_APP_ID"
+        };
+
+        firebase.initializeApp(firebaseConfig);
+        const db = firebase.database();
+        const gameRef = db.ref("lixi");
+
+        /**************** GAME DATA ****************/
+
+        // Tổng 10 bao
+        // 5000 x3, 10000 x2, 20000 x2, 50000 x2, 100000 x1
+        const amounts = [
+        5000,5000,5000,
+        10000,10000,
+        20000,20000,
+        50000,50000,
+        100000
+        ];
+
+        const maxDraw = 2;
+
+        let drawCount = 0;
+        let total = 0;
+
+        const box = document.getElementById("envelopes");
+        const result = document.getElementById("result");
+
+        /**************** FORMAT ****************/
+        function formatMoney(n){
+        return n.toLocaleString("vi-VN")+" đ";
+        }
+
+        /**************** SHUFFLE ****************/
+        function shuffle(arr){
+        return arr.sort(()=>Math.random()-0.5);
+        }
+
+        /**************** CREATE ****************/
+        function create(){
+        box.innerHTML="";
+
+        shuffle([...amounts]).forEach(m=>{
+        const d = document.createElement("div");
+        d.className = "envelope";
+        d.dataset.money = m;
+        d.onclick = ()=>openEnvelope(d);
+        box.appendChild(d);
+        });
+        }
+
+        /**************** OPEN ****************/
+        function openEnvelope(el){
+
+        if(drawCount >= maxDraw) return;
+
+        gameRef.once("value",snap=>{
+
+        let data = snap.val();
+
+        if(data && data.count >= maxDraw){
+        alert("Lượt này đã rút đủ 2 lần!");
+        return;
+        }
+
+        if(el.classList.contains("opened")) return;
+
+        const money = Number(el.dataset.money);
+
+        drawCount++;
+        total += money;
+
+        gameRef.set({
+        count: drawCount,
+        total: total,
+        last: money,
+        time: Date.now()
+        });
+
+        el.classList.add("opened");
+
+        showResult();
+        });
+        }
+
+        /**************** SHOW ****************/
+        function showResult(){
+        result.innerHTML = `Đã rút: ${drawCount}/${maxDraw} lần<br>Tổng: <span style="color:red">${formatMoney(total)}</span>`;
+        }
+
+        /**************** LISTEN ****************/
+        gameRef.on("value",snap=>{
+
+        if(snap.exists()){
+
+        const data = snap.val();
+
+        drawCount = data.count || 0;
+        total = data.total || 0;
+
+        showResult();
+
+        }else{
+
+        drawCount = 0;
+        total = 0;
+        result.innerHTML = "Chưa rút";
+        create();
+
+        }
+        });
+
+        /**************** RESET ****************/
+        function resetGame(){
+        gameRef.remove();
+        }
+
+        /**************** INIT ****************/
+        create();
+
+    </script>
+</body>
+</html>
